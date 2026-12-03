@@ -22,7 +22,7 @@ from pathlib import Path
 import requests
 
 # ─── НАСТРОЙКИ ────────────────────────────────────────────
-TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "")
+TMDB_API_KEY = os.environ.get("238f73ac723fad66108b7d4d400066ce", "")
 
 REMOTE_JSON_PATH = Path("remote_movies.json")
 LOCAL_DB_PATH = Path("../assets/movies.db")
