@@ -1,48 +1,34 @@
 # tool/update_movies.py
 #
-# Управление удалёнными фильмами:
-#  - поиск новых релизов в TMDB
-#  - ручное добавление по TMDB ID
-#  - автокоммит remote_movies.json в GitHub
+# Управление удалёнными фильмами. Запускается из GitHub Actions.
+# Прокси не используется — облако GitHub имеет прямой доступ к TMDB.
 #
-# Использование:
-#   python update_movies.py --fetch-new
-#   python update_movies.py --fetch-new --days 14 --upload
-#   python update_movies.py --add 12345 --upload
-#   python update_movies.py --list
+# Локальный запуск (для --add):
+#   pip install requests
+#   set TMDB_API_KEY=твой_ключ    (Windows)
+#   python tool/update_movies.py --add 12345
 #
-# Требования: pip install requests
-#
-# Настройка ниже: TMDB_API_KEY, GITHUB_TOKEN, GITHUB_REPO.
+# GitHub Actions:
+#   python tool/update_movies.py --fetch-new --upload-ci
 
 import argparse
-import base64
 import json
+import os
 import sqlite3
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-import os
-PROXIES = None
-PROXIES = {
-    "http":  "socks5://127.0.0.1:10808",
-    "https": "socks5://127.0.0.1:10808",
-}
+
 import requests
 
 # ─── НАСТРОЙКИ ────────────────────────────────────────────
-import os
-TMDB_API_KEY = os.environ.get("238f73ac723fad66108b7d4d400066ce", "")
-GITHUB_REPO = "namaxig-hash/chp-kino-remote"     # owner/repo
-GITHUB_BRANCH = "main"
-GITHUB_FILE_PATH = "remote_movies.json"
+TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "")
 
 REMOTE_JSON_PATH = Path("remote_movies.json")
 LOCAL_DB_PATH = Path("../assets/movies.db")
 
-# Критерии «интересного» нового фильма
-MIN_RATING = 4
-MIN_VOTES = 10
+MIN_RATING = 6.5
+MIN_VOTES = 100
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 
@@ -56,7 +42,7 @@ def fetch_tmdb_movie(tmdb_id: int) -> dict | None:
         "append_to_response": "credits,external_ids",
     }
     try:
-        r = requests.get(url, params=params, timeout=15, proxies=PROXIES)
+        r = requests.get(url, params=params, timeout=15)
     except Exception as e:
         print(f"  [!] сеть: {e}")
         return None
@@ -83,7 +69,7 @@ def fetch_new_releases(days: int = 7) -> list[dict]:
     page = 1
     while page <= 5:
         params["page"] = page
-        r = requests.get(url, params=params, timeout=15,proxies=PROXIES)
+        r = requests.get(url, params=params, timeout=15)
         if r.status_code != 200:
             break
         data = r.json()
@@ -160,7 +146,7 @@ def _normalize_tmdb(d: dict) -> dict:
     }
 
 
-# ─── Дедупликация с основной БД ───────────────────────────
+# ─── Дедупликация ─────────────────────────────────────────
 def is_in_main_db(tmdb_id: int) -> bool:
     if not LOCAL_DB_PATH.exists():
         return False
@@ -211,10 +197,15 @@ def main():
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--add", type=int, metavar="TMDB_ID")
     p.add_argument("--list", action="store_true")
-    p.add_argument("--upload", action="store_true")
+    p.add_argument("--upload", action="store_true",
+                   help="Для локального запуска — не используется в CI")
     p.add_argument("--upload-ci", action="store_true",
-               help="Запуск в GitHub Actions")
+                   help="Флаг GitHub Actions (коммит делает workflow)")
     args = p.parse_args()
+
+    if not TMDB_API_KEY:
+        print("[!] TMDB_API_KEY не задан (env переменная)")
+        sys.exit(1)
 
     existing = load_remote()
     print(f"[i] В текущем JSON: {len(existing)} фильмов")
@@ -249,11 +240,13 @@ def main():
     if new_movies:
         merged = merge_movies(existing, new_movies)
         save_remote(merged)
-    elif not args.upload and not (args.fetch_new or args.add):
-        print("[i] Ничего не делать. Используй --fetch-new, --add, --upload")
+    elif not (args.fetch_new or args.add):
+        print("[i] Нечего делать. Используй --fetch-new, --add или --list")
 
+    # --upload и --upload-ci в GitHub Actions ничего не делают:
+    # коммит выполняет сам workflow-файл (шаг Commit).
     if args.upload and not args.upload_ci:
-        upload_to_github()
+        print("[i] --upload не нужен: коммит делает GitHub Actions")
 
 
 if __name__ == "__main__":
