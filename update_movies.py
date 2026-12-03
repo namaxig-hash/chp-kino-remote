@@ -41,8 +41,8 @@ REMOTE_JSON_PATH = Path("remote_movies.json")
 LOCAL_DB_PATH = Path("../assets/movies.db")
 
 # Критерии «интересного» нового фильма
-MIN_RATING = 6.5
-MIN_VOTES = 100
+MIN_RATING = 4
+MIN_VOTES = 10
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 
